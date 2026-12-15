@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Política de Privacidade — CalcFloat</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #141b22;
+      --card: #1c2630;
+      --text: #f4f6fa;
+      --muted: #b7c2cc;
+      --accent: #d9a441;
+      --border: rgba(255, 255, 255, 0.12);
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f4f6f8;
+        --card: #ffffff;
+        --text: #181c22;
+        --muted: #52606d;
+        --accent: #1a6bff;
+        --border: rgba(24, 28, 34, 0.12);
+      }
+    }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      padding: 24px 16px;
+    }
+    main {
+      max-width: 780px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+    }
+    h1 { margin-top: 0; font-size: 1.7rem; }
+    h2 { margin-top: 1.6rem; font-size: 1.15rem; color: var(--accent); }
+    p, li { color: var(--text); }
+    .updated { color: var(--muted); font-size: 0.92rem; margin-bottom: 1.2rem; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; }
+    a { color: var(--accent); }
+    footer { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Política de Privacidade — CalcFloat</h1>
+    <p class="updated">Última atualização: 15 de dezembro de 2026</p>
+    <p>O <strong>CalcFloat</strong> (<code>com.calcfloat</code>) foi desenvolvido para funcionar como uma calculadora flutuante simples, direta e focada no uso local no seu dispositivo Android.</p>
+
+    <h2>1. Coleta e Armazenamento de Dados</h2>
+    <ul>
+      <li><strong>Sem coleta de dados pessoais:</strong> O CalcFloat não coleta, não vende, não aluga e não envia para servidores próprios informações pessoais, localização, identificadores publicitários, contatos ou histórico de cálculos.</li>
+      <li><strong>Processamento local:</strong> Cálculos, histórico de operações, temas, cores personalizadas, nível de transparência e preferências de atualização permanecem armazenados localmente no dispositivo.</li>
+    </ul>
+
+    <h2>2. Permissões e Uso no Android</h2>
+    <ul>
+      <li><strong>Exibir sobre outros apps (<code>SYSTEM_ALERT_WINDOW</code>):</strong> Necessária para manter a janela flutuante e a bolha minimizada sobre outros aplicativos.</li>
+      <li><strong>Serviço em primeiro plano (<code>FOREGROUND_SERVICE</code> / <code>FOREGROUND_SERVICE_SPECIAL_USE</code>):</strong> Mantém a janela flutuante ativa quando solicitada pelo usuário.</li>
+      <li><strong>Acesso à rede (<code>INTERNET</code>):</strong> Utilizado apenas quando o aplicativo consulta a API pública do GitHub (<code>api.github.com/repos/amsi72/CalcFloat/releases</code>) para verificar ou baixar atualizações oficiais do aplicativo, ou quando você abre o repositório, esta política ou o e-mail de suporte voluntariamente.</li>
+      <li><strong>Instalar pacotes desconhecidos (<code>REQUEST_INSTALL_PACKAGES</code>):</strong> Utilizada somente quando você inicia a instalação de um pacote APK baixado internamente na tela <strong>Sobre</strong> do próprio aplicativo.</li>
+    </ul>
+
+    <h2>3. Serviços de Terceiros e Links Externos</h2>
+    <p>Ao utilizar a verificação de atualizações, acessar o repositório no GitHub (<a href="https://github.com/amsi72/CalcFloat">github.com/amsi72/CalcFloat</a>) ou enviar sugestões/erros por e-mail (<a href="mailto:calc@111072.xyz">calc@111072.xyz</a>), a conexão ocorre diretamente com o respectivo serviço ou aplicativo escolhido por você, sujeito às políticas de privacidade de cada plataforma. O aplicativo não integra redes de anúncios nem SDKs de rastreamento.</p>
+
+    <h2>4. Privacidade Infantil</h2>
+    <p>O CalcFloat não é direcionado a crianças menores de 13 anos e não coleta intencionalmente dados pessoais de usuários de qualquer faixa etária.</p>
+
+    <h2>5. Alterações Nesta Política</h2>
+    <p>Esta política pode ser atualizada quando houver mudanças relevantes no aplicativo ou na forma de publicação. A data da última atualização no topo deste documento indicará a versão vigente.</p>
+
+    <h2>6. Contato</h2>
+    <p>Para dúvidas, sugestões ou relatos relacionados ao aplicativo ou a esta política, entre em contato pelo e-mail <a href="mailto:calc@111072.xyz">calc@111072.xyz</a> ou pelo repositório <a href="https://github.com/amsi72/CalcFloat">https://github.com/amsi72/CalcFloat</a>.</p>
+
+    <footer>© 2026 Amsi72. Todos os direitos reservados.</footer>
+  </main>
+</body>
+</html>

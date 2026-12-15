@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CalcFloat</string>
+    <string name="tile_label">CalcFloat</string>
+    <string name="notification_channel_name">CalcFloat</string>
+    <string name="notification_channel_description">Mantém a calculadora flutuante ativa sobre outros aplicativos.</string>
+    <string name="notification_title">CalcFloat ativo</string>
+    <string name="notification_text">Toque para abrir as opções ou fechar a calculadora flutuante.</string>
+    <string name="notification_action_close">Fechar</string>
+</resources>
