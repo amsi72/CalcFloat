@@ -1,8 +1,5 @@
 Histórico de Versões — CalcFloat
 
-v1.1
-- Correção da área útil em tela expandida para exibir integralmente os cantos e as teclas inferiores.
-
 v1.0
 - Lançamento inicial do CalcFloat com janela flutuante redimensionável, expansão máxima e minimização em bolha.
 - Idiomas disponíveis: português, inglês e espanhol.

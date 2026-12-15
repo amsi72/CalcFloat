@@ -136,10 +136,6 @@ object UpdateChecker {
     )
 
     private val knownHistoryTranslations: Map<String, LocalizedText> = mapOf(
-        "Correção da área útil em tela expandida para exibir integralmente os cantos e as teclas inferiores." to LocalizedText(
-            en = "Fixed usable bounds in expanded mode so bottom corners and keys are fully visible.",
-            es = "Corrección del área útil en pantalla expandida para mostrar por completo las esquinas y teclas inferiores."
-        ),
         "Lançamento inicial do CalcFloat com janela flutuante redimensionável, expansão máxima e minimização em bolha." to LocalizedText(
             en = "Initial release of CalcFloat with resizable floating window, maximum expand/restore, and bubble minimization.",
             es = "Lanzamiento inicial de CalcFloat con ventana flotante redimensionable, expansión máxima y minimización en burbuja."
@@ -353,12 +349,6 @@ object UpdateChecker {
     fun defaultVersionHistory(language: AppLanguage): List<VersionHistoryEntry> = when (language) {
         AppLanguage.PT -> listOf(
             VersionHistoryEntry(
-                "v1.1",
-                listOf(
-                    "Correção da área útil em tela expandida para exibir integralmente os cantos e as teclas inferiores."
-                )
-            ),
-            VersionHistoryEntry(
                 "v1.0",
                 listOf(
                     "Lançamento inicial do CalcFloat com janela flutuante redimensionável, expansão máxima e minimização em bolha.",
@@ -371,12 +361,6 @@ object UpdateChecker {
 
         AppLanguage.EN -> listOf(
             VersionHistoryEntry(
-                "v1.1",
-                listOf(
-                    "Fixed usable bounds in expanded mode so bottom corners and keys are fully visible."
-                )
-            ),
-            VersionHistoryEntry(
                 "v1.0",
                 listOf(
                     "Initial release of CalcFloat with resizable floating window, maximum expand/restore, and bubble minimization.",
@@ -388,12 +372,6 @@ object UpdateChecker {
         )
 
         AppLanguage.ES -> listOf(
-            VersionHistoryEntry(
-                "v1.1",
-                listOf(
-                    "Corrección del área útil en pantalla expandida para mostrar por completo las esquinas y teclas inferiores."
-                )
-            ),
             VersionHistoryEntry(
                 "v1.0",
                 listOf(

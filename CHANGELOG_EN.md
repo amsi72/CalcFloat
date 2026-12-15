@@ -1,8 +1,5 @@
 Version History — CalcFloat
 
-v1.1
-- Fixed usable bounds in expanded mode so bottom corners and keys are fully visible.
-
 v1.0
 - Initial release of CalcFloat with resizable floating window, maximum expand/restore, and bubble minimization.
 - Available languages: Portuguese, English, and Spanish.
