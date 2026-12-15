@@ -16,24 +16,29 @@ android {
         versionName = "1.1"
     }
 
-    val releaseKeystoreFile = file("calcfloat-release.jks")
+    val keystorePath = System.getenv("CALCFLOAT_KEYSTORE_PATH")
+        ?.takeIf { it.isNotBlank() }
+        ?: "calcfloat-release.jks"
+    val releaseKeystoreFile = file(keystorePath)
 
     signingConfigs {
-        if (releaseKeystoreFile.exists()) {
-            create("persistent") {
-                storeFile = releaseKeystoreFile
-                storePassword = "calcfloat2026"
-                keyAlias = "calcfloat"
-                keyPassword = "calcfloat2026"
-            }
+        create("persistent") {
+            storeFile = releaseKeystoreFile
+            storePassword = System.getenv("CALCFLOAT_STORE_PASSWORD")
+                ?.takeIf { it.isNotBlank() }
+                ?: "calcfloat2026"
+            keyAlias = System.getenv("CALCFLOAT_KEY_ALIAS")
+                ?.takeIf { it.isNotBlank() }
+                ?: "calcfloat"
+            keyPassword = System.getenv("CALCFLOAT_KEY_PASSWORD")
+                ?.takeIf { it.isNotBlank() }
+                ?: "calcfloat2026"
         }
     }
 
     buildTypes {
         debug {
-            if (releaseKeystoreFile.exists()) {
-                signingConfig = signingConfigs.getByName("persistent")
-            }
+            signingConfig = signingConfigs.getByName("persistent")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -42,9 +47,7 @@ android {
             )
         }
         release {
-            if (releaseKeystoreFile.exists()) {
-                signingConfig = signingConfigs.getByName("persistent")
-            }
+            signingConfig = signingConfigs.getByName("persistent")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

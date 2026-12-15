@@ -3,12 +3,14 @@ package com.calcfloat
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.runtime.Immutable
+import androidx.core.content.pm.PackageInfoCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -20,6 +22,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 data class UpdateInfo(
     val latestVersion: String,
@@ -118,7 +121,13 @@ object UpdateChecker {
     fun findCachedValidApk(context: Context, info: UpdateInfo): File? {
         val candidate = File(File(context.cacheDir, "updates"), "CalcFloat-v${info.latestVersion}.apk")
         if (!candidate.exists() || !candidate.isFile || candidate.length() <= 0L) return null
-        return if (isValidAppUpdateApk(context, candidate)) candidate else null
+        return when (validateUpdateApk(context, candidate)) {
+            ApkValidationStatus.Valid -> candidate
+            else -> {
+                runCatching { candidate.delete() }
+                null
+            }
+        }
     }
 
     private val versionHeaderRegex = Regex(
@@ -552,9 +561,16 @@ object UpdateChecker {
             return@withContext ApkInstallResult.Error(strings.invalidUpdatePackageError)
         }
 
-        if (!isValidAppUpdateApk(context, apkFile)) {
-            runCatching { apkFile.delete() }
-            return@withContext ApkInstallResult.Error(strings.invalidUpdatePackageError)
+        when (validateUpdateApk(context, apkFile)) {
+            ApkValidationStatus.Valid -> Unit
+            ApkValidationStatus.InvalidPackage -> {
+                runCatching { apkFile.delete() }
+                return@withContext ApkInstallResult.Error(strings.invalidUpdatePackageError)
+            }
+            ApkValidationStatus.IncompatibleVersionOrSignature -> {
+                runCatching { apkFile.delete() }
+                return@withContext ApkInstallResult.Error(strings.updateConflictError)
+            }
         }
 
         val packageInstaller = context.packageManager.packageInstaller
@@ -632,21 +648,102 @@ object UpdateChecker {
         }
     }
 
-    private fun isValidAppUpdateApk(context: Context, apkFile: File): Boolean {
+    private enum class ApkValidationStatus {
+        Valid,
+        InvalidPackage,
+        IncompatibleVersionOrSignature
+    }
+
+    private fun validateUpdateApk(context: Context, apkFile: File): ApkValidationStatus {
         return try {
-            val archiveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.packageManager.getPackageArchiveInfo(
-                    apkFile.absolutePath,
-                    PackageManager.PackageInfoFlags.of(0L)
+            val pm = context.packageManager
+            val archiveInfo = loadArchivePackageInfo(pm, apkFile.absolutePath)
+                ?: return ApkValidationStatus.InvalidPackage
+
+            if (archiveInfo.packageName != context.packageName) {
+                return ApkValidationStatus.InvalidPackage
+            }
+
+            val installedInfo = loadInstalledPackageInfo(pm, context.packageName)
+            if (installedInfo != null) {
+                val archiveCode = PackageInfoCompat.getLongVersionCode(archiveInfo)
+                val installedCode = PackageInfoCompat.getLongVersionCode(installedInfo)
+                if (archiveCode < installedCode) {
+                    return ApkValidationStatus.IncompatibleVersionOrSignature
+                }
+
+                val installedDigests = extractSigningSha256Digests(installedInfo)
+                val archiveDigests = extractSigningSha256Digests(archiveInfo)
+                if (installedDigests.isNotEmpty() &&
+                    archiveDigests.isNotEmpty() &&
+                    installedDigests.intersect(archiveDigests).isEmpty()
+                ) {
+                    return ApkValidationStatus.IncompatibleVersionOrSignature
+                }
+            }
+
+            ApkValidationStatus.Valid
+        } catch (_: Exception) {
+            ApkValidationStatus.InvalidPackage
+        }
+    }
+
+    private fun loadArchivePackageInfo(pm: PackageManager, apkPath: String): PackageInfo? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getPackageArchiveInfo(
+                apkPath,
+                PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+            ) ?: pm.getPackageArchiveInfo(apkPath, PackageManager.PackageInfoFlags.of(0L))
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            @Suppress("DEPRECATION")
+            pm.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNING_CERTIFICATES)
+                ?: pm.getPackageArchiveInfo(apkPath, 0)
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNATURES)
+                ?: pm.getPackageArchiveInfo(apkPath, 0)
+        }
+    }
+
+    private fun loadInstalledPackageInfo(pm: PackageManager, packageName: String): PackageInfo? {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(
+                    packageName,
+                    PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
                 )
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
             } else {
                 @Suppress("DEPRECATION")
-                context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
+                pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
             }
-            archiveInfo != null && archiveInfo.packageName == context.packageName
         } catch (_: Exception) {
-            false
+            null
         }
+    }
+
+    private fun extractSigningSha256Digests(info: PackageInfo): Set<String> {
+        val rawSignatures: List<ByteArray> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = info.signingInfo
+            val certs = when {
+                signingInfo == null -> null
+                signingInfo.hasMultipleSigners() -> signingInfo.apkContentsSigners
+                else -> signingInfo.signingCertificateHistory
+            }
+            certs?.map { it.toByteArray() } ?: emptyList()
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures?.map { it.toByteArray() } ?: emptyList()
+        }
+
+        if (rawSignatures.isEmpty()) return emptySet()
+
+        val md = MessageDigest.getInstance("SHA-256")
+        return rawSignatures.map { bytes ->
+            md.digest(bytes).joinToString("") { "%02x".format(it) }
+        }.toSet()
     }
 
     private fun fetchLatestReleaseJson(): JSONObject? {
@@ -721,15 +818,21 @@ object UpdateChecker {
 
     private fun extractApkDownloadUrl(assets: JSONArray?): String? {
         if (assets == null) return null
+        var fallbackUrl: String? = null
         for (i in 0 until assets.length()) {
             val asset = assets.optJSONObject(i) ?: continue
             val name = asset.optString("name", "").lowercase()
             val url = asset.optString("browser_download_url", "")
-            if (name.endsWith(".apk") && url.isNotBlank()) {
+            if (!name.endsWith(".apk") || url.isBlank()) continue
+            if (name.contains("unsigned")) continue
+            if (name.startsWith("calcfloat")) {
                 return url
             }
+            if (fallbackUrl == null) {
+                fallbackUrl = url
+            }
         }
-        return null
+        return fallbackUrl
     }
 
     internal fun normalizeVersionString(raw: String): String {
