@@ -24,10 +24,7 @@ jobs:
           distribution: "temurin"
           cache: "gradle"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept Android SDK licenses non-interactively
+      - name: Accept Android SDK licenses
         run: |
           yes | sdkmanager --licenses > /dev/null || true
 
