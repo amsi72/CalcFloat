@@ -19,6 +19,7 @@ import android.os.IBinder
 import android.provider.Settings
 import android.service.quicksettings.TileService
 import android.view.Gravity
+import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -199,6 +200,10 @@ class FloatingCalculatorService : Service(),
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                fitInsetsTypes =
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
             }
         }
 
@@ -553,9 +558,18 @@ class FloatingCalculatorService : Service(),
         if (!minimizedState.value) return
         val view = overlayView ?: return
         minimizedState.value = false
-        windowParams.width = max(savedWidth, dp(165))
-        windowParams.height = max(savedHeight, dp(245))
-        clampWindow()
+        val maxW = screenWidth()
+        val maxH = screenHeight()
+        if (isMaximizedState.value) {
+            windowParams.x = 0
+            windowParams.y = 0
+            windowParams.width = maxW
+            windowParams.height = maxH
+        } else {
+            windowParams.width = min(max(savedWidth, dp(165)), max(dp(165), maxW))
+            windowParams.height = min(max(savedHeight, dp(245)), max(dp(245), maxH))
+            clampWindow()
+        }
         windowManager.updateViewLayout(view, windowParams)
     }
 
@@ -638,9 +652,33 @@ class FloatingCalculatorService : Service(),
             .coerceIn(0, max(0, screenHeight() - windowParams.height))
     }
 
-    private fun screenWidth(): Int = resources.displayMetrics.widthPixels
+    private fun usableScreenBounds(): Pair<Int, Int> {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val metrics = windowManager.currentWindowMetrics
+            val bounds = metrics.bounds
+            if (bounds.width() > 0 && bounds.height() > 0) {
+                val insetTypes = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+                val insets = metrics.windowInsets.getInsetsIgnoringVisibility(insetTypes)
+                val topInset = if (insets.top > 0) insets.top else statusBarHeightFallback()
+                val usableW = (bounds.width() - insets.left - insets.right).coerceAtLeast(1)
+                val usableH = (bounds.height() - topInset - insets.bottom).coerceAtLeast(1)
+                return usableW to usableH
+            }
+        }
+        val width = resources.displayMetrics.widthPixels.coerceAtLeast(1)
+        val rawHeight = resources.displayMetrics.heightPixels.coerceAtLeast(1)
+        val usableH = (rawHeight - statusBarHeightFallback()).coerceAtLeast(1)
+        return width to usableH
+    }
 
-    private fun screenHeight(): Int = resources.displayMetrics.heightPixels
+    private fun statusBarHeightFallback(): Int {
+        val resId = resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (resId > 0) resources.getDimensionPixelSize(resId).coerceAtLeast(0) else 0
+    }
+
+    private fun screenWidth(): Int = usableScreenBounds().first
+
+    private fun screenHeight(): Int = usableScreenBounds().second
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
