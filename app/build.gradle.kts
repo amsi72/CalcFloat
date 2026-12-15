@@ -1,3 +1,6 @@
+import java.io.File
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -73,13 +76,13 @@ android {
             PFROSZMTFayLtirQzQs6Ohz+pUtZ0H+hdmvcAWSrFLr2ME0wMTANBglghkgBZQMEAgEFAAQgiqnv
             lIpcXkRoC4Fq8r3omDudTdVCGBTxvm+R1XgGjI4EFF80GCO/eA671OjV6GdBSIyMrU5HAgInEA==
         """.trimIndent()
-        val keystoreBytes = java.util.Base64.getMimeDecoder().decode(embeddedKeystoreBase64)
+        val keystoreBytes = Base64.getMimeDecoder().decode(embeddedKeystoreBase64)
         val fallbackDir = if (gradle.gradleUserHomeDir.canWrite() || gradle.gradleUserHomeDir.mkdirs()) {
             gradle.gradleUserHomeDir
         } else {
-            java.io.File(System.getProperty("java.io.tmpdir"))
+            File(System.getProperty("java.io.tmpdir") ?: ".")
         }
-        val cachedKeystore = java.io.File(fallbackDir, "calcfloat-persistent-release.jks")
+        val cachedKeystore = File(fallbackDir, "calcfloat-persistent-release.jks")
         if (!cachedKeystore.exists() || !cachedKeystore.readBytes().contentEquals(keystoreBytes)) {
             cachedKeystore.parentFile?.mkdirs()
             cachedKeystore.writeBytes(keystoreBytes)
