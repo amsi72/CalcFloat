@@ -1,8 +1,9 @@
 # Histórico de Versões
 
-## v1.1 (2026-12-19)
-- Tela de contribuição no menu de opções e na tela Sobre com Mercado Pago e Pix (sem Stripe por enquanto).
-- Ajuste da alça de redimensionamento no canto inferior direito para não conflitar com a tecla `=`.
+## v1.1
+- Adicionada a tela "Apoiar o projeto" no menu com opções de contribuição via Pix (com cópia rápida da chave) e Mercado Pago.
+- Adicionada a área inferior "Fechar" ao arrastar o ícone minimizado para encerrar o aplicativo diretamente.
+- Corrigida a área da alça de redimensionamento no canto inferior direito para não interferir no toque da tecla "=" em tamanhos pequenos.
 
 ## v1.0
-- Lançamento inicial do CalcFloat.
+- Versão inicial oficial do CalcFloat com janela flutuante redimensionável, temas personalizáveis, transparência, lista estilo bobina, suporte a PT/EN/ES e atualização interna.
