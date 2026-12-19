@@ -22,6 +22,16 @@ jobs:
         with:
           gradle-version: 8.11.1
 
+      - name: Restore persistent keystore from secret
+        env:
+          KEYSTORE_B64: ${{ secrets.CALCFLOAT_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "Erro: secret CALCFLOAT_KEYSTORE_BASE64 não configurado no repositório."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > app/calcfloat-release.jks
+
       - name: Build Release APK
         run: |
           if [ -f "./gradlew" ]; then
@@ -31,9 +41,13 @@ jobs:
             gradle assembleRelease
           fi
 
-      - name: Upload APK artifact
+      - name: Remove temporary keystore
+        if: always()
+        run: rm -f app/calcfloat-release.jks
+
+      - name: Upload signed APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: CalcFloat-APK
-          path: app/build/outputs/apk/release/*.apk
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
