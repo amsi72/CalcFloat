@@ -39,17 +39,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Palette
@@ -101,10 +104,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val CloseButtonRed = Color(0xFFE53935)
+private val PixActionColor = Color(0xFF00B2D6)
+private val MercadoPagoActionColor = Color(0xFF009EE3)
 
 private enum class ActiveOverlayPanel {
     NONE,
     THEME,
+    SUPPORT,
     ABOUT
 }
 
@@ -125,6 +131,52 @@ private fun outlineColorFor(textColor: Color): Color {
 }
 
 @Composable
+fun BubbleDismissZone(
+    label: String,
+    highlighted: Boolean
+) {
+    val containerColor = if (highlighted) {
+        CloseButtonRed.copy(alpha = 0.94f)
+    } else {
+        Color(0xFF1E2229).copy(alpha = 0.92f)
+    }
+    val borderColor = if (highlighted) {
+        Color.White.copy(alpha = 0.72f)
+    } else {
+        Color.White.copy(alpha = 0.22f)
+    }
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = containerColor,
+        shadowElevation = if (highlighted) 10.dp else 6.dp,
+        border = BorderStroke(if (highlighted) 1.5.dp else 1.dp, borderColor)
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                horizontal = if (highlighted) 22.dp else 18.dp,
+                vertical = if (highlighted) 12.dp else 10.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = label,
+                tint = Color.White,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = label,
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
 fun FloatingCalculatorContent(
     state: CalcState,
     themeConfig: CalculatorThemeConfig,
@@ -133,6 +185,7 @@ fun FloatingCalculatorContent(
     minimized: Boolean,
     isMaximized: Boolean,
     copied: Boolean,
+    pixCopied: Boolean,
     onDigit: (Char) -> Unit,
     onDecimal: () -> Unit,
     onOperator: (Operator) -> Unit,
@@ -144,7 +197,12 @@ fun FloatingCalculatorContent(
     onSelectHistoryItem: (HistoryItem) -> Unit,
     onBackspace: () -> Unit,
     onCopy: () -> Unit,
+    onCopyPixKey: () -> Unit,
+    onOpenMercadoPago: () -> Unit,
     onDrag: (dx: Float, dy: Float) -> Unit,
+    onBubbleDragStart: () -> Unit,
+    onBubbleDragEnd: () -> Unit,
+    onBubbleDragCancel: () -> Unit,
     onResize: (dx: Float, dy: Float) -> Unit,
     onResizeEdge: (dx: Float, dy: Float, fromLeft: Boolean, fromTop: Boolean) -> Unit,
     onToggleMaximize: () -> Unit,
@@ -190,10 +248,15 @@ fun FloatingCalculatorContent(
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) {
-                    detectDragGestures { change, dragAmount ->
-                        change.consume()
-                        onDrag(dragAmount.x, dragAmount.y)
-                    }
+                    detectDragGestures(
+                        onDragStart = { onBubbleDragStart() },
+                        onDragEnd = { onBubbleDragEnd() },
+                        onDragCancel = { onBubbleDragCancel() },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            onDrag(dragAmount.x, dragAmount.y)
+                        }
+                    )
                 }
                 .clickable { onRestore() }
                 .border(1.5.dp, themeConfig.keyAccent, CircleShape),
@@ -239,7 +302,7 @@ fun FloatingCalculatorContent(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 14.dp),
+                            .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Row(
@@ -589,6 +652,20 @@ fun FloatingCalculatorContent(
                     )
                 }
 
+                ActiveOverlayPanel.SUPPORT -> {
+                    SupportPanel(
+                        themeConfig = themeConfig,
+                        language = language,
+                        pixCopied = pixCopied,
+                        onCopyPixKey = onCopyPixKey,
+                        onOpenMercadoPago = onOpenMercadoPago,
+                        onDrag = onDrag,
+                        onMinimize = onMinimize,
+                        onClose = onClose,
+                        onDismiss = { activePanel = ActiveOverlayPanel.NONE }
+                    )
+                }
+
                 ActiveOverlayPanel.ABOUT -> {
                     AboutPanel(
                         themeConfig = themeConfig,
@@ -668,6 +745,17 @@ fun FloatingCalculatorContent(
                                 textColor = menuTextColor,
                                 onClick = {
                                     languageSubmenuOpen = true
+                                }
+                            )
+                            HorizontalDivider(color = menuDividerColor)
+                            OverlayMenuOptionRow(
+                                icon = Icons.Outlined.FavoriteBorder,
+                                label = strings.menuSupport,
+                                textColor = menuTextColor,
+                                onClick = {
+                                    menuExpanded = false
+                                    languageSubmenuOpen = false
+                                    activePanel = ActiveOverlayPanel.SUPPORT
                                 }
                             )
                             HorizontalDivider(color = menuDividerColor)
@@ -759,12 +847,12 @@ fun FloatingCalculatorContent(
             )
         }
 
-        // Borda inferior dedicada para redimensionamento vertical (fora da área das teclas)
+        // Borda inferior dedicada para redimensionamento vertical (abaixo da área das teclas)
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(10.dp)
+                .height(16.dp)
                 .padding(horizontal = 28.dp)
                 .pointerInput(Unit) {
                     detectDragGestures { change, dragAmount ->
@@ -774,11 +862,12 @@ fun FloatingCalculatorContent(
                 }
         )
 
-        // Alça de canto inferior direito isolada e fácil de acertar sem atrapalhar o pressionamento de '='
+        // Alça de canto inferior direito estritamente abaixo do botão '=' (zero sobreposição mesmo em tamanho mínimo)
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .size(28.dp)
+                .width(26.dp)
+                .height(19.dp)
                 .pointerInput(Unit) {
                     detectDragGestures { change, dragAmount ->
                         change.consume()
@@ -789,8 +878,8 @@ fun FloatingCalculatorContent(
         ) {
             Canvas(
                 modifier = Modifier
-                    .padding(end = 5.dp, bottom = 5.dp)
-                    .size(12.dp)
+                    .padding(end = 6.dp, bottom = 5.dp)
+                    .size(10.dp)
             ) {
                 val gripColor = backgroundContentColor.copy(alpha = 0.55f)
                 drawLine(
@@ -1726,6 +1815,329 @@ private fun CalcKey(
 }
 
 @Composable
+private fun SupportPanel(
+    themeConfig: CalculatorThemeConfig,
+    language: AppLanguage,
+    pixCopied: Boolean,
+    onCopyPixKey: () -> Unit,
+    onOpenMercadoPago: () -> Unit,
+    onDrag: (dx: Float, dy: Float) -> Unit,
+    onMinimize: () -> Unit,
+    onClose: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val strings = remember(language) { AppLocalization.strings(language) }
+    val headerContentColor = contrastContentColor(themeConfig.header)
+    val contentColor = contrastContentColor(themeConfig.background)
+    val secondaryTextColor = contentColor.copy(alpha = 0.78f)
+    val cardColor = if (themeConfig.background.luminance() > 0.5f) {
+        themeConfig.header.copy(alpha = 0.92f)
+    } else {
+        Color(0xFF1A1E24).copy(alpha = 0.94f)
+    }
+    val cardBorderColor = contentColor.copy(alpha = 0.16f)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(themeConfig.background.copy(alpha = 0.96f))
+            .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(themeConfig.header)
+                .padding(horizontal = 10.dp)
+                .pointerInput(Unit) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        onDrag(dragAmount.x, dragAmount.y)
+                    }
+                },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = strings.supportTitle,
+                color = headerContentColor,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                IconButton(
+                    onClick = onMinimize,
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Remove,
+                        contentDescription = strings.minimize,
+                        tint = headerContentColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = strings.backToCalculator,
+                        tint = headerContentColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = strings.close,
+                        tint = CloseButtonRed,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Card introdutório
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = cardColor,
+                border = BorderStroke(1.dp, cardBorderColor)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(contentColor.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Favorite,
+                            contentDescription = null,
+                            tint = contentColor.copy(alpha = 0.88f),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    Text(
+                        text = strings.supportHeroTitle,
+                        color = contentColor,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = strings.supportIntroText,
+                        color = secondaryTextColor,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
+            // Card Pix
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = cardColor,
+                border = BorderStroke(1.dp, cardBorderColor)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_pix_logo),
+                            contentDescription = "Pix",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(
+                            text = strings.supportPixTitle,
+                            color = contentColor,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Text(
+                        text = strings.supportPixKeyLabel,
+                        color = secondaryTextColor,
+                        fontSize = 11.sp
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(themeConfig.background.copy(alpha = 0.72f))
+                            .border(1.dp, cardBorderColor, RoundedCornerShape(10.dp))
+                            .clickable(onClick = onCopyPixKey)
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = FloatingCalculatorService.SUPPORT_PIX_KEY,
+                            color = contentColor,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = if (pixCopied) Icons.Default.Check else Icons.Default.ContentCopy,
+                            contentDescription = strings.supportCopyPixAction,
+                            tint = if (pixCopied) PixActionColor else secondaryTextColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+
+                    Button(
+                        onClick = onCopyPixKey,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PixActionColor,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Icon(
+                            imageVector = if (pixCopied) Icons.Default.Check else Icons.Default.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (pixCopied) strings.supportPixCopiedFeedback else strings.supportCopyPixAction,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            // Card Mercado Pago
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = cardColor,
+                border = BorderStroke(1.dp, cardBorderColor)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_mercadopago_logo),
+                            contentDescription = "Mercado Pago",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Text(
+                            text = strings.supportMercadoPagoTitle,
+                            color = contentColor,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Text(
+                        text = strings.supportMercadoPagoDesc,
+                        color = secondaryTextColor,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp
+                    )
+
+                    Button(
+                        onClick = onOpenMercadoPago,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MercadoPagoActionColor,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = strings.supportMercadoPagoAction,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = strings.supportFooterNote,
+                color = secondaryTextColor,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
+    }
+}
+
+@Composable
 private fun ThemePanel(
     currentTheme: CalculatorThemeConfig,
     language: AppLanguage,
@@ -1740,7 +2152,7 @@ private fun ThemePanel(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 14.dp),
+            .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
@@ -2033,7 +2445,7 @@ private fun AboutPanel(
         modifier = Modifier
             .fillMaxSize()
             .background(themeConfig.background.copy(alpha = 0.96f))
-            .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 14.dp),
+            .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(

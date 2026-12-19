@@ -1,7 +1,9 @@
-Historial de Versiones — CalcFloat
+# Historial de Versiones
 
-v1.0
-- Lanzamiento inicial de CalcFloat con ventana flotante redimensionable, expansión máxima y minimización en burbuja.
-- Idiomas disponibles: portugués, inglés y español.
-- Lista de cálculos en formato vertical estilo cinta con copia completa e historial continuo.
-- Temas (incluido AMOLED), personalización de colores por grupo, transparencia dinámica y actualización interna.
+## v1.1
+- Añadida la pantalla "Apoyar el proyecto" en el menú con opciones de contribución por Pix (copia rápida de clave) y Mercado Pago.
+- Añadida el área inferior "Cerrar" al arrastrar el icono minimizado para cerrar la aplicación directamente.
+- Corregida el área del tirador de redimensionamiento en la esquina inferior derecha para no interferir con la tecla "=" en tamaños pequeños.
+
+## v1.0
+- Versión inicial oficial de CalcFloat con ventana flotante redimensionable, temas personalizables, transparencia, lista estilo cinta de papel, soporte PT/EN/ES y actualización interna.
