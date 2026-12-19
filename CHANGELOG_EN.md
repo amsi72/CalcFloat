@@ -1,7 +1,8 @@
-Version History — CalcFloat
+# Changelog
 
-v1.0
-- Initial release of CalcFloat with resizable floating window, maximum expand/restore, and bubble minimization.
-- Available languages: Portuguese, English, and Spanish.
-- Vertical tape-style calculation list with full copy support and continuous history.
-- Themes (including AMOLED), per-group color customization, dynamic transparency, and in-app updates.
+## v1.1 (2026-12-19)
+- Contribution screen in the options menu and About panel with Mercado Pago and Pix (Stripe planned for later).
+- Adjusted the bottom-right resize handle so it does not interfere with the `=` key.
+
+## v1.0
+- Initial release of CalcFloat.
