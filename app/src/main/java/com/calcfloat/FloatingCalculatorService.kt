@@ -19,7 +19,6 @@ import android.os.IBinder
 import android.provider.Settings
 import android.service.quicksettings.TileService
 import android.view.Gravity
-import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,10 +63,12 @@ class FloatingCalculatorService : Service(),
     private val store = ViewModelStore()
 
     private var overlayView: ComposeView? = null
+    private var dismissZoneView: ComposeView? = null
     private lateinit var windowParams: WindowManager.LayoutParams
 
     private val minimizedState = mutableStateOf(false)
     private val isMaximizedState = mutableStateOf(false)
+    private val isOverDismissZoneState = mutableStateOf(false)
     private val transparencyState = mutableFloatStateOf(0f)
     private val availableUpdateState = mutableStateOf<UpdateInfo?>(null)
     private val checkingUpdateState = mutableStateOf(false)
@@ -152,6 +153,7 @@ class FloatingCalculatorService : Service(),
     }
 
     override fun onDestroy() {
+        hideDismissZone()
         overlayView?.let { view ->
             try {
                 windowManager.removeView(view)
@@ -201,10 +203,6 @@ class FloatingCalculatorService : Service(),
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                fitInsetsTypes =
-                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
-            }
         }
 
         val view = ComposeView(this).apply {
@@ -216,6 +214,7 @@ class FloatingCalculatorService : Service(),
                     val service = this@FloatingCalculatorService
                     var calcState by remember { mutableStateOf(CalcState()) }
                     var copied by remember { mutableStateOf(false) }
+                    var pixCopied by remember { mutableStateOf(false) }
                     val scope = rememberCoroutineScope()
                     val clipboard = remember {
                         service.getSystemService(ClipboardManager::class.java)
@@ -289,6 +288,7 @@ class FloatingCalculatorService : Service(),
                         minimized = minimized,
                         isMaximized = isMaximized,
                         copied = copied,
+                        pixCopied = pixCopied,
                         onDigit = { calcState = CalculatorEngine.digit(calcState, it) },
                         onDecimal = { calcState = CalculatorEngine.decimal(calcState) },
                         onOperator = { calcState = CalculatorEngine.operator(calcState, it, language) },
@@ -314,7 +314,21 @@ class FloatingCalculatorService : Service(),
                                 }
                             }
                         },
+                        onCopyPixKey = {
+                            clipboard?.setPrimaryClip(
+                                ClipData.newPlainText("CalcFloat Pix", SUPPORT_PIX_KEY)
+                            )
+                            pixCopied = true
+                            scope.launch {
+                                delay(2000)
+                                pixCopied = false
+                            }
+                        },
+                        onOpenMercadoPago = { openMercadoPagoLink() },
                         onDrag = ::moveBy,
+                        onBubbleDragStart = ::onBubbleDragStart,
+                        onBubbleDragEnd = ::onBubbleDragEnd,
+                        onBubbleDragCancel = ::hideDismissZone,
                         onResize = ::resizeBy,
                         onResizeEdge = ::resizeFromEdge,
                         onToggleMaximize = ::toggleMaximize,
@@ -445,16 +459,97 @@ class FloatingCalculatorService : Service(),
         setRunning(true)
     }
 
+    private fun onBubbleDragStart() {
+        if (!minimizedState.value) return
+        showDismissZone()
+        isOverDismissZoneState.value = isBubbleOverDismissZone()
+    }
+
+    private fun onBubbleDragEnd() {
+        val shouldClose = minimizedState.value && isOverDismissZoneState.value
+        hideDismissZone()
+        if (shouldClose) {
+            stopSelf()
+        }
+    }
+
+    private fun showDismissZone() {
+        if (dismissZoneView != null) return
+        if (!Settings.canDrawOverlays(this)) return
+
+        val dismissParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = dp(36)
+            title = "CalcFloatDismiss"
+        }
+
+        val view = ComposeView(this).apply {
+            setViewTreeLifecycleOwner(this@FloatingCalculatorService)
+            setViewTreeViewModelStoreOwner(this@FloatingCalculatorService)
+            setViewTreeSavedStateRegistryOwner(this@FloatingCalculatorService)
+            setContent {
+                CalcFloatTheme {
+                    val language by languageState
+                    val highlighted by isOverDismissZoneState
+                    val strings = remember(language) { AppLocalization.strings(language) }
+                    BubbleDismissZone(
+                        label = strings.close,
+                        highlighted = highlighted
+                    )
+                }
+            }
+        }
+
+        try {
+            windowManager.addView(view, dismissParams)
+            dismissZoneView = view
+        } catch (_: Exception) {
+            view.disposeComposition()
+        }
+    }
+
+    private fun hideDismissZone() {
+        isOverDismissZoneState.value = false
+        dismissZoneView?.let { view ->
+            try {
+                windowManager.removeView(view)
+            } catch (_: Exception) {
+            }
+            view.disposeComposition()
+        }
+        dismissZoneView = null
+    }
+
+    private fun isBubbleOverDismissZone(): Boolean {
+        val bubbleCenterX = windowParams.x + windowParams.width / 2f
+        val bubbleCenterY = windowParams.y + windowParams.height / 2f
+        val targetCenterX = screenWidth() / 2f
+        val horizontalHit = abs(bubbleCenterX - targetCenterX) <= dp(96)
+        val verticalHit = bubbleCenterY >= screenHeight() - dp(136)
+        return horizontalHit && verticalHit
+    }
+
     private fun moveBy(dx: Float, dy: Float) {
         val view = overlayView ?: return
         val newX = (windowParams.x + dx.roundToInt())
             .coerceIn(0, max(0, screenWidth() - windowParams.width))
         val newY = (windowParams.y + dy.roundToInt())
             .coerceIn(0, max(0, screenHeight() - windowParams.height))
-        if (newX == windowParams.x && newY == windowParams.y) return
-        windowParams.x = newX
-        windowParams.y = newY
-        windowManager.updateViewLayout(view, windowParams)
+        if (newX != windowParams.x || newY != windowParams.y) {
+            windowParams.x = newX
+            windowParams.y = newY
+            windowManager.updateViewLayout(view, windowParams)
+        }
+        if (minimizedState.value && dismissZoneView != null) {
+            isOverDismissZoneState.value = isBubbleOverDismissZone()
+        }
     }
 
     private fun resizeBy(dx: Float, dy: Float) {
@@ -556,20 +651,12 @@ class FloatingCalculatorService : Service(),
 
     private fun restoreWindow() {
         if (!minimizedState.value) return
+        hideDismissZone()
         val view = overlayView ?: return
         minimizedState.value = false
-        val maxW = screenWidth()
-        val maxH = screenHeight()
-        if (isMaximizedState.value) {
-            windowParams.x = 0
-            windowParams.y = 0
-            windowParams.width = maxW
-            windowParams.height = maxH
-        } else {
-            windowParams.width = min(max(savedWidth, dp(165)), max(dp(165), maxW))
-            windowParams.height = min(max(savedHeight, dp(245)), max(dp(245), maxH))
-            clampWindow()
-        }
+        windowParams.width = max(savedWidth, dp(165))
+        windowParams.height = max(savedHeight, dp(245))
+        clampWindow()
         windowManager.updateViewLayout(view, windowParams)
     }
 
@@ -601,6 +688,16 @@ class FloatingCalculatorService : Service(),
         val repoUrl = "https://github.com/amsi72/CalcFloat"
         try {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(repoUrl)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun openMercadoPagoLink() {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SUPPORT_MERCADO_PAGO_URL)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             startActivity(intent)
@@ -652,33 +749,9 @@ class FloatingCalculatorService : Service(),
             .coerceIn(0, max(0, screenHeight() - windowParams.height))
     }
 
-    private fun usableScreenBounds(): Pair<Int, Int> {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val metrics = windowManager.currentWindowMetrics
-            val bounds = metrics.bounds
-            if (bounds.width() > 0 && bounds.height() > 0) {
-                val insetTypes = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
-                val insets = metrics.windowInsets.getInsetsIgnoringVisibility(insetTypes)
-                val topInset = if (insets.top > 0) insets.top else statusBarHeightFallback()
-                val usableW = (bounds.width() - insets.left - insets.right).coerceAtLeast(1)
-                val usableH = (bounds.height() - topInset - insets.bottom).coerceAtLeast(1)
-                return usableW to usableH
-            }
-        }
-        val width = resources.displayMetrics.widthPixels.coerceAtLeast(1)
-        val rawHeight = resources.displayMetrics.heightPixels.coerceAtLeast(1)
-        val usableH = (rawHeight - statusBarHeightFallback()).coerceAtLeast(1)
-        return width to usableH
-    }
+    private fun screenWidth(): Int = resources.displayMetrics.widthPixels
 
-    private fun statusBarHeightFallback(): Int {
-        val resId = resources.getIdentifier("status_bar_height", "dimen", "android")
-        return if (resId > 0) resources.getDimensionPixelSize(resId).coerceAtLeast(0) else 0
-    }
-
-    private fun screenWidth(): Int = usableScreenBounds().first
-
-    private fun screenHeight(): Int = usableScreenBounds().second
+    private fun screenHeight(): Int = resources.displayMetrics.heightPixels
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
@@ -747,6 +820,8 @@ class FloatingCalculatorService : Service(),
 
     companion object {
         const val ACTION_STOP = "com.calcfloat.action.STOP"
+        const val SUPPORT_PIX_KEY = "a21d6cf3-78a3-4f8c-9244-1500319cc4fa"
+        const val SUPPORT_MERCADO_PAGO_URL = "https://link.mercadopago.com.br/calcfloat"
         private const val CHANNEL_ID = "calcfloat_overlay"
         private const val NOTIFICATION_ID = 4107
 
