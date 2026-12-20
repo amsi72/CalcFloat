@@ -72,6 +72,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        val launchedFromAppIcon =
+            intent?.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)
+
+        if (launchedFromAppIcon && Settings.canDrawOverlays(this)) {
+            FloatingCalculatorService.start(this)
+            finish()
+            return
+        }
+
         enableEdgeToEdge()
         setContent {
             CalcFloatTheme {
@@ -143,22 +153,12 @@ private fun MainScreen() {
                 .padding(horizontal = 24.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(
-                modifier = Modifier
-                    .size(88.dp)
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.primary,
-                                Color(0xFF7AA2FF)
-                            )
-                        )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(text = "=", color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.Bold)
-            }
+            Image(
+                painter = painterResource(id = R.drawable.ic_about_logo),
+                contentDescription = strings.appLogoDesc,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(92.dp)
+            )
 
             Spacer(modifier = Modifier.height(18.dp))
             Text(
