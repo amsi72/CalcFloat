@@ -1,5 +1,11 @@
 # Version History
 
+## v1.3
+- Hardened in-app updater security: strict HTTPS enforcement, fail-closed APK signature verification, safe redirect and filename validation, and download size limits.
+- Fixed offline update checks so connection errors are accurately reported instead of showing up-to-date.
+- Improved stability in the floating window (safe layout updates, Android 11+ window metrics, copy timers, and coroutine cleanup), extreme-number calculations, and permission settings fallback.
+- Added explicit ProGuard/R8 rules, unit tests, and removed a duplicate drawable resource.
+
 ## v1.2
 - Added direct launch of the floating calculator when tapping the CalcFloat app icon on the home screen/app drawer (in addition to the Quick Settings Tile).
 - Applied the new realistic Saturn-ring calculator icon to both the app launcher and the About screen.

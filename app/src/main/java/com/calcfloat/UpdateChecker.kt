@@ -78,6 +78,8 @@ object UpdateChecker {
     private const val KEY_AUTO_CHECK_ENABLED = "auto_check_enabled"
     private const val KEY_HISTORY_CACHE_PREFIX = "version_history_cache_"
     private const val AUTO_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
+    private const val MAX_APK_SIZE_BYTES = 100L * 1024L * 1024L
+    private const val MAX_TEXT_RESPONSE_BYTES = 2 * 1024 * 1024
 
     private val _installEvents = MutableSharedFlow<UpdateInstallEvent>(extraBufferCapacity = 8)
     val installEvents: SharedFlow<UpdateInstallEvent> = _installEvents.asSharedFlow()
@@ -118,8 +120,55 @@ object UpdateChecker {
         }
     }
 
+    internal fun sanitizeVersionForFilename(version: String): String {
+        val cleaned = version.trim().replace(Regex("""[^0-9A-Za-z._-]"""), "_")
+            .replace("..", "_")
+            .trim('.', '_')
+        return cleaned.ifBlank { "update" }
+    }
+
+    internal fun isHttpsUrl(urlString: String): Boolean {
+        return try {
+            val parsed = URL(urlString)
+            parsed.protocol.equals("https", ignoreCase = true) && !parsed.host.isNullOrBlank()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    internal fun isTrustedGitHubUrl(urlString: String): Boolean {
+        return try {
+            val parsed = URL(urlString)
+            if (!parsed.protocol.equals("https", ignoreCase = true)) return false
+            val host = parsed.host.lowercase()
+            host == "github.com" ||
+                host == "api.github.com" ||
+                host == "raw.githubusercontent.com" ||
+                host.endsWith(".githubusercontent.com")
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun resolveSafeApkFile(context: Context, version: String): File? {
+        return try {
+            val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+            val safeVersion = sanitizeVersionForFilename(version)
+            val candidate = File(updatesDir, "CalcFloat-v$safeVersion.apk")
+            val dirCanonical = updatesDir.canonicalPath
+            val fileCanonical = candidate.canonicalPath
+            if (fileCanonical.startsWith(dirCanonical + File.separator)) {
+                candidate
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun findCachedValidApk(context: Context, info: UpdateInfo): File? {
-        val candidate = File(File(context.cacheDir, "updates"), "CalcFloat-v${info.latestVersion}.apk")
+        val candidate = resolveSafeApkFile(context, info.latestVersion) ?: return null
         if (!candidate.exists() || !candidate.isFile || candidate.length() <= 0L) return null
         return when (validateUpdateApk(context, candidate)) {
             ApkValidationStatus.Valid -> candidate
@@ -349,6 +398,29 @@ object UpdateChecker {
     fun defaultVersionHistory(language: AppLanguage): List<VersionHistoryEntry> = when (language) {
         AppLanguage.PT -> listOf(
             VersionHistoryEntry(
+                "v1.3",
+                listOf(
+                    "Reforço de segurança no atualizador interno: exigência estrita de HTTPS, validação fechada de assinatura do APK, proteção contra redirecionamento inseguro e limite de tamanho no download.",
+                    "Correção na verificação de atualizações sem internet para informar corretamente falhas de conexão.",
+                    "Melhorias de estabilidade na janela flutuante, no motor de cálculo com números extremos e na abertura de permissões."
+                )
+            ),
+            VersionHistoryEntry(
+                "v1.2",
+                listOf(
+                    "Adicionada abertura direta da calculadora flutuante ao tocar no ícone do CalcFloat na tela de aplicativos (além do bloco nas Configurações Rápidas).",
+                    "Novo ícone oficial realista da calculadora com anéis estilo Saturno aplicado tanto na tela de aplicativos quanto na tela Sobre."
+                )
+            ),
+            VersionHistoryEntry(
+                "v1.1",
+                listOf(
+                    "Adicionada a tela \"Apoiar o projeto\" no menu com opções de contribuição via Pix (com cópia rápida da chave) e Mercado Pago.",
+                    "Adicionada a área inferior \"Fechar\" ao arrastar o ícone minimizado para encerrar o aplicativo diretamente.",
+                    "Corrigida a área da alça de redimensionamento no canto inferior direito para não interferir no toque da tecla \"=\" em tamanhos pequenos."
+                )
+            ),
+            VersionHistoryEntry(
                 "v1.0",
                 listOf(
                     "Lançamento inicial do CalcFloat com janela flutuante redimensionável, expansão máxima e minimização em bolha.",
@@ -361,6 +433,29 @@ object UpdateChecker {
 
         AppLanguage.EN -> listOf(
             VersionHistoryEntry(
+                "v1.3",
+                listOf(
+                    "Hardened in-app updater security: strict HTTPS enforcement, fail-closed APK signature verification, safe redirect/filename validation, and download size limits.",
+                    "Fixed offline update checks so connection errors are accurately reported instead of showing up-to-date.",
+                    "Improved stability in the floating window lifecycle, extreme-number calculation handling, and permission settings fallback."
+                )
+            ),
+            VersionHistoryEntry(
+                "v1.2",
+                listOf(
+                    "Added direct launch of the floating calculator when tapping the CalcFloat app icon on the home screen/app drawer (in addition to the Quick Settings Tile).",
+                    "Applied the new realistic Saturn-ring calculator icon to both the app launcher and the About screen."
+                )
+            ),
+            VersionHistoryEntry(
+                "v1.1",
+                listOf(
+                    "Added the \"Support the project\" screen in the menu with Pix (quick key copy) and Mercado Pago contribution options.",
+                    "Added a bottom \"Close\" target when dragging the minimized bubble to close the app directly.",
+                    "Fixed the bottom-right resize handle area so it no longer overlaps the \"=\" key at small window sizes."
+                )
+            ),
+            VersionHistoryEntry(
                 "v1.0",
                 listOf(
                     "Initial release of CalcFloat with resizable floating window, maximum expand/restore, and bubble minimization.",
@@ -372,6 +467,29 @@ object UpdateChecker {
         )
 
         AppLanguage.ES -> listOf(
+            VersionHistoryEntry(
+                "v1.3",
+                listOf(
+                    "Refuerzo de seguridad en el actualizador interno: HTTPS estricto, verificación cerrada de firma del APK, validación segura de redirecciones/archivos y límite de tamaño de descarga.",
+                    "Corregida la verificación de actualizaciones sin conexión para informar correctamente los errores de red.",
+                    "Mejoras de estabilidad en la ventana flotante, en el motor de cálculo con números extremos y en la apertura de permisos."
+                )
+            ),
+            VersionHistoryEntry(
+                "v1.2",
+                listOf(
+                    "Añadida la apertura directa de la calculadora flotante al tocar el icono de CalcFloat en la pantalla de aplicaciones (además del mosaico en Ajustes Rápidos).",
+                    "Aplicado el nuevo icono oficial realista de la calculadora con anillos estilo Saturno tanto en la pantalla de aplicaciones como en la pantalla Acerca de."
+                )
+            ),
+            VersionHistoryEntry(
+                "v1.1",
+                listOf(
+                    "Añadida la pantalla \"Apoyar el proyecto\" en el menú con opciones de contribución por Pix (copia rápida de clave) y Mercado Pago.",
+                    "Añadida el área inferior \"Cerrar\" al arrastrar el icono minimizado para cerrar la aplicación directamente.",
+                    "Corregida el área del tirador de redimensionamiento en la esquina inferior derecha para no interferir con la tecla \"=\" en tamaños pequeños."
+                )
+            ),
             VersionHistoryEntry(
                 "v1.0",
                 listOf(
@@ -390,8 +508,11 @@ object UpdateChecker {
     ): UpdateCheckResult = withContext(Dispatchers.IO) {
         val strings = AppLocalization.strings(language)
         try {
-            val jsonObject = fetchLatestReleaseJson()
-                ?: return@withContext UpdateCheckResult.UpToDate
+            val jsonObject = when (val fetch = fetchLatestReleaseJson()) {
+                is ReleaseFetchResult.Found -> fetch.json
+                is ReleaseFetchResult.NoRelease -> return@withContext UpdateCheckResult.UpToDate
+                is ReleaseFetchResult.NetworkError -> return@withContext UpdateCheckResult.Error(strings.updateCheckError)
+            }
 
             val tagName = jsonObject.optString("tag_name", "").trim()
             val cleanRemote = normalizeVersionString(
@@ -437,12 +558,19 @@ object UpdateChecker {
         val downloadUrl = info.apkUrl?.takeIf { it.isNotBlank() }
             ?: return@withContext Result.failure(IllegalStateException("APK indisponível na release."))
 
+        if (!isTrustedGitHubUrl(downloadUrl)) {
+            return@withContext Result.failure(IllegalStateException("Origem de download não confiável."))
+        }
+
         var connection: HttpURLConnection? = null
         var apkFile: File? = null
         try {
             var currentUrl = downloadUrl
             var redirects = 0
             while (redirects < 5) {
+                if (!isHttpsUrl(currentUrl)) {
+                    return@withContext Result.failure(IllegalStateException("Conexão segura HTTPS obrigatória."))
+                }
                 val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     instanceFollowRedirects = false
@@ -458,7 +586,11 @@ object UpdateChecker {
                     if (location.isNullOrBlank()) {
                         return@withContext Result.failure(IllegalStateException("Redirecionamento inválido."))
                     }
-                    currentUrl = URL(URL(currentUrl), location).toString()
+                    val resolvedUrl = URL(URL(currentUrl), location).toString()
+                    if (!isHttpsUrl(resolvedUrl)) {
+                        return@withContext Result.failure(IllegalStateException("Redirecionamento inseguro bloqueado."))
+                    }
+                    currentUrl = resolvedUrl
                     redirects++
                 } else {
                     connection = conn
@@ -475,12 +607,17 @@ object UpdateChecker {
                 )
             }
 
+            val totalBytes = activeConn.contentLengthLong
+            if (totalBytes > MAX_APK_SIZE_BYTES) {
+                return@withContext Result.failure(IllegalStateException("Arquivo APK excede o tamanho permitido."))
+            }
+
             val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
             updatesDir.listFiles()?.forEach { runCatching { it.delete() } }
-            val targetFile = File(updatesDir, "CalcFloat-v${info.latestVersion}.apk")
+            val targetFile = resolveSafeApkFile(context, info.latestVersion)
+                ?: return@withContext Result.failure(IllegalStateException("Nome de arquivo de atualização inválido."))
             apkFile = targetFile
 
-            val totalBytes = activeConn.contentLengthLong
             var downloadedBytes = 0L
             var lastReported = -1
 
@@ -490,8 +627,11 @@ object UpdateChecker {
                     while (true) {
                         val read = input.read(buffer)
                         if (read == -1) break
-                        output.write(buffer, 0, read)
                         downloadedBytes += read
+                        if (downloadedBytes > MAX_APK_SIZE_BYTES) {
+                            throw IllegalStateException("Arquivo APK excede o tamanho permitido.")
+                        }
+                        output.write(buffer, 0, read)
                         if (totalBytes > 0L) {
                             val pct = ((downloadedBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
                             if (pct != lastReported) {
@@ -632,6 +772,18 @@ object UpdateChecker {
         IncompatibleVersionOrSignature
     }
 
+    private sealed interface ReleaseFetchResult {
+        data class Found(val json: JSONObject) : ReleaseFetchResult
+        data object NoRelease : ReleaseFetchResult
+        data object NetworkError : ReleaseFetchResult
+    }
+
+    private sealed interface HttpResponseResult {
+        data class Success(val body: String) : HttpResponseResult
+        data object NotFound : HttpResponseResult
+        data object Failure : HttpResponseResult
+    }
+
     private fun validateUpdateApk(context: Context, apkFile: File): ApkValidationStatus {
         return try {
             val pm = context.packageManager
@@ -653,8 +805,7 @@ object UpdateChecker {
                 val installedDigests = extractSigningSha256Digests(installedInfo)
                 val archiveDigests = extractSigningSha256Digests(archiveInfo)
                 if (installedDigests.isNotEmpty() &&
-                    archiveDigests.isNotEmpty() &&
-                    installedDigests.intersect(archiveDigests).isEmpty()
+                    (archiveDigests.isEmpty() || installedDigests.intersect(archiveDigests).isEmpty())
                 ) {
                     return ApkValidationStatus.IncompatibleVersionOrSignature
                 }
@@ -671,15 +822,13 @@ object UpdateChecker {
             pm.getPackageArchiveInfo(
                 apkPath,
                 PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
-            ) ?: pm.getPackageArchiveInfo(apkPath, PackageManager.PackageInfoFlags.of(0L))
+            )
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             @Suppress("DEPRECATION")
             pm.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNING_CERTIFICATES)
-                ?: pm.getPackageArchiveInfo(apkPath, 0)
         } else {
             @Suppress("DEPRECATION")
             pm.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNATURES)
-                ?: pm.getPackageArchiveInfo(apkPath, 0)
         }
     }
 
@@ -724,73 +873,93 @@ object UpdateChecker {
         }.toSet()
     }
 
-    private fun fetchLatestReleaseJson(): JSONObject? {
-        val latestResponse = httpGetJsonObject(LATEST_RELEASE_API)
-        if (latestResponse != null) return latestResponse
+    private fun fetchLatestReleaseJson(): ReleaseFetchResult {
+        when (val latestRes = httpGet(LATEST_RELEASE_API, acceptHeader = "application/vnd.github+json")) {
+            is HttpResponseResult.Success -> {
+                val parsed = runCatching { JSONObject(latestRes.body) }.getOrNull()
+                if (parsed != null) return ReleaseFetchResult.Found(parsed)
+            }
+            is HttpResponseResult.NotFound -> Unit
+            is HttpResponseResult.Failure -> return ReleaseFetchResult.NetworkError
+        }
 
-        val listResponse = httpGetJsonArray(ALL_RELEASES_API)
-        if (listResponse != null && listResponse.length() > 0) {
-            for (i in 0 until listResponse.length()) {
-                val item = listResponse.optJSONObject(i) ?: continue
-                val isDraft = item.optBoolean("draft", false)
-                if (!isDraft) return item
+        return when (val listRes = httpGet(ALL_RELEASES_API, acceptHeader = "application/vnd.github+json")) {
+            is HttpResponseResult.Success -> {
+                val list = runCatching { JSONArray(listRes.body) }.getOrNull()
+                    ?: return ReleaseFetchResult.NetworkError
+                for (i in 0 until list.length()) {
+                    val item = list.optJSONObject(i) ?: continue
+                    val isDraft = item.optBoolean("draft", false)
+                    if (!isDraft) return ReleaseFetchResult.Found(item)
+                }
+                ReleaseFetchResult.NoRelease
+            }
+            is HttpResponseResult.NotFound -> ReleaseFetchResult.NoRelease
+            is HttpResponseResult.Failure -> ReleaseFetchResult.NetworkError
+        }
+    }
+
+    private fun httpGet(urlString: String, acceptHeader: String? = null): HttpResponseResult {
+        if (!isHttpsUrl(urlString)) return HttpResponseResult.Failure
+        val conn = try {
+            (URL(urlString).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8000
+                readTimeout = 8000
+                if (acceptHeader != null) {
+                    setRequestProperty("Accept", acceptHeader)
+                }
+                setRequestProperty("User-Agent", "CalcFloat-Android")
+            }
+        } catch (_: Exception) {
+            return HttpResponseResult.Failure
+        }
+        return try {
+            val code = conn.responseCode
+            when {
+                code == HttpURLConnection.HTTP_NOT_FOUND -> HttpResponseResult.NotFound
+                code in 200..299 -> {
+                    val text = readBoundedText(conn, MAX_TEXT_RESPONSE_BYTES)
+                        ?: return HttpResponseResult.Failure
+                    HttpResponseResult.Success(text)
+                }
+                else -> HttpResponseResult.Failure
+            }
+        } catch (_: Exception) {
+            HttpResponseResult.Failure
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun readBoundedText(conn: HttpURLConnection, maxBytes: Int): String? {
+        if (conn.contentLengthLong > maxBytes.toLong()) return null
+        val out = java.io.ByteArrayOutputStream()
+        conn.inputStream.use { input ->
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val read = input.read(buffer)
+                if (read == -1) break
+                total += read
+                if (total > maxBytes) return null
+                out.write(buffer, 0, read)
             }
         }
-        return null
+        return out.toString(Charsets.UTF_8.name())
     }
 
     private fun httpGetText(urlString: String): String? {
-        val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 8000
-            readTimeout = 8000
-            setRequestProperty("User-Agent", "CalcFloat-Android")
-        }
-        return try {
-            if (conn.responseCode !in 200..299) return null
-            conn.inputStream.bufferedReader().use { it.readText() }
-        } catch (_: Exception) {
-            null
-        } finally {
-            conn.disconnect()
-        }
-    }
-
-    private fun httpGetJsonObject(urlString: String): JSONObject? {
-        val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 8000
-            readTimeout = 8000
-            setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("User-Agent", "CalcFloat-Android")
-        }
-        return try {
-            if (conn.responseCode !in 200..299) return null
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            JSONObject(body)
-        } catch (_: Exception) {
-            null
-        } finally {
-            conn.disconnect()
+        return when (val res = httpGet(urlString)) {
+            is HttpResponseResult.Success -> res.body
+            else -> null
         }
     }
 
     private fun httpGetJsonArray(urlString: String): JSONArray? {
-        val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 8000
-            readTimeout = 8000
-            setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("User-Agent", "CalcFloat-Android")
-        }
-        return try {
-            if (conn.responseCode !in 200..299) return null
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            JSONArray(body)
-        } catch (_: Exception) {
-            null
-        } finally {
-            conn.disconnect()
+        return when (val res = httpGet(urlString, acceptHeader = "application/vnd.github+json")) {
+            is HttpResponseResult.Success -> runCatching { JSONArray(res.body) }.getOrNull()
+            else -> null
         }
     }
 
@@ -801,7 +970,7 @@ object UpdateChecker {
             val asset = assets.optJSONObject(i) ?: continue
             val name = asset.optString("name", "").lowercase()
             val url = asset.optString("browser_download_url", "")
-            if (!name.endsWith(".apk") || url.isBlank()) continue
+            if (!name.endsWith(".apk") || url.isBlank() || !isTrustedGitHubUrl(url)) continue
             if (name.contains("unsigned")) continue
             if (name.startsWith("calcfloat")) {
                 return url

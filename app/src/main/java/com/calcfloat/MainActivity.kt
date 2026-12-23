@@ -180,14 +180,8 @@ private fun MainScreen() {
                 granted = overlayGranted,
                 strings = strings,
                 onGrant = {
-                    val intent = Intent(
-                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:${context.packageName}")
-                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    try {
+                    openOverlayPermissionSettings(context) { intent ->
                         overlayLauncher.launch(intent)
-                    } catch (_: Exception) {
-                        context.startActivity(intent)
                     }
                 }
             )
@@ -197,14 +191,8 @@ private fun MainScreen() {
             Button(
                 onClick = {
                     if (!Settings.canDrawOverlays(context)) {
-                        val intent = Intent(
-                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:${context.packageName}")
-                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        try {
+                        openOverlayPermissionSettings(context) { intent ->
                             overlayLauncher.launch(intent)
-                        } catch (_: Exception) {
-                            context.startActivity(intent)
                         }
                     } else if (running) {
                         FloatingCalculatorService.stop(context)
@@ -392,3 +380,24 @@ private fun requestAddTile(context: Context, strings: AppStrings) {
         ).show()
     }
 }
+
+private fun openOverlayPermissionSettings(
+    context: Context,
+    launchWithResult: (Intent) -> Unit
+) {
+    val overlayIntent = Intent(
+        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+        Uri.parse("package:${context.packageName}")
+    )
+    if (runCatching { launchWithResult(overlayIntent) }.isSuccess) return
+
+    val directOverlayIntent = Intent(overlayIntent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (runCatching { context.startActivity(directOverlayIntent) }.isSuccess) return
+
+    val appDetailsIntent = Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.parse("package:${context.packageName}")
+    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(appDetailsIntent) }
+}
+

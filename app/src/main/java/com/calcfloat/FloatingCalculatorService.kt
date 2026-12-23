@@ -42,6 +42,7 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -110,7 +111,10 @@ class FloatingCalculatorService : Service(),
         languageState.value = AppLocalization.loadLanguage(this)
 
         createNotificationChannel()
-        startForegroundNotification()
+        if (runCatching { startForegroundNotification() }.isFailure) {
+            stopSelf()
+            return
+        }
 
         if (!Settings.canDrawOverlays(this)) {
             stopSelf()
@@ -139,6 +143,7 @@ class FloatingCalculatorService : Service(),
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val view = overlayView ?: return
+        if (!::windowParams.isInitialized) return
         if (isMaximizedState.value && !minimizedState.value) {
             windowParams.x = 0
             windowParams.y = 0
@@ -149,7 +154,7 @@ class FloatingCalculatorService : Service(),
             windowParams.height = min(windowParams.height, screenHeight())
             clampWindow()
         }
-        windowManager.updateViewLayout(view, windowParams)
+        safeUpdateViewLayout(view)
     }
 
     override fun onDestroy() {
@@ -215,6 +220,8 @@ class FloatingCalculatorService : Service(),
                     var calcState by remember { mutableStateOf(CalcState()) }
                     var copied by remember { mutableStateOf(false) }
                     var pixCopied by remember { mutableStateOf(false) }
+                    var copyResetJob by remember { mutableStateOf<Job?>(null) }
+                    var pixCopyResetJob by remember { mutableStateOf<Job?>(null) }
                     val scope = rememberCoroutineScope()
                     val clipboard = remember {
                         service.getSystemService(ClipboardManager::class.java)
@@ -235,12 +242,15 @@ class FloatingCalculatorService : Service(),
 
                     LaunchedEffect(autoUpdateEnabled) {
                         if (autoUpdateEnabled && UpdateChecker.shouldAutoCheck(service)) {
-                            UpdateChecker.markAutoChecked(service)
                             when (val res = UpdateChecker.checkForUpdate(BuildConfig.VERSION_NAME, language)) {
                                 is UpdateCheckResult.Available -> {
+                                    UpdateChecker.markAutoChecked(service)
                                     availableUpdateState.value = res.info
                                 }
-                                else -> Unit
+                                is UpdateCheckResult.UpToDate -> {
+                                    UpdateChecker.markAutoChecked(service)
+                                }
+                                is UpdateCheckResult.Error -> Unit
                             }
                         }
                     }
@@ -304,24 +314,34 @@ class FloatingCalculatorService : Service(),
                         onCopy = {
                             if (!calcState.error) {
                                 val textToCopy = CalculatorEngine.formatCopyText(calcState, language)
-                                clipboard?.setPrimaryClip(
-                                    ClipData.newPlainText("CalcFloat", textToCopy)
-                                )
-                                copied = true
-                                scope.launch {
-                                    delay(1300)
-                                    copied = false
+                                val ok = runCatching {
+                                    clipboard?.setPrimaryClip(
+                                        ClipData.newPlainText("CalcFloat", textToCopy)
+                                    )
+                                }.isSuccess
+                                if (ok) {
+                                    copied = true
+                                    copyResetJob?.cancel()
+                                    copyResetJob = scope.launch {
+                                        delay(1300)
+                                        copied = false
+                                    }
                                 }
                             }
                         },
                         onCopyPixKey = {
-                            clipboard?.setPrimaryClip(
-                                ClipData.newPlainText("CalcFloat Pix", SUPPORT_PIX_KEY)
-                            )
-                            pixCopied = true
-                            scope.launch {
-                                delay(2000)
-                                pixCopied = false
+                            val ok = runCatching {
+                                clipboard?.setPrimaryClip(
+                                    ClipData.newPlainText("CalcFloat Pix", SUPPORT_PIX_KEY)
+                                )
+                            }.isSuccess
+                            if (ok) {
+                                pixCopied = true
+                                pixCopyResetJob?.cancel()
+                                pixCopyResetJob = scope.launch {
+                                    delay(2000)
+                                    pixCopied = false
+                                }
                             }
                         },
                         onOpenMercadoPago = { openMercadoPagoLink() },
@@ -351,26 +371,29 @@ class FloatingCalculatorService : Service(),
                                     val currentStrings = AppLocalization.strings(languageState.value)
                                     checkingUpdateState.value = true
                                     updateFeedbackState.value = currentStrings.checkingUpdatesLabel
-                                    when (val res = UpdateChecker.checkForUpdate(BuildConfig.VERSION_NAME, languageState.value)) {
-                                        is UpdateCheckResult.Available -> {
-                                            availableUpdateState.value = res.info
-                                            updateFeedbackState.value = String.format(
-                                                currentStrings.updateAvailableFeedbackFormat,
-                                                res.info.latestVersion
-                                            )
+                                    try {
+                                        when (val res = UpdateChecker.checkForUpdate(BuildConfig.VERSION_NAME, languageState.value)) {
+                                            is UpdateCheckResult.Available -> {
+                                                availableUpdateState.value = res.info
+                                                updateFeedbackState.value = String.format(
+                                                    currentStrings.updateAvailableFeedbackFormat,
+                                                    res.info.latestVersion
+                                                )
+                                            }
+                                            is UpdateCheckResult.UpToDate -> {
+                                                availableUpdateState.value = null
+                                                updateFeedbackState.value = String.format(
+                                                    currentStrings.upToDateFeedbackFormat,
+                                                    BuildConfig.VERSION_NAME
+                                                )
+                                            }
+                                            is UpdateCheckResult.Error -> {
+                                                updateFeedbackState.value = res.message
+                                            }
                                         }
-                                        is UpdateCheckResult.UpToDate -> {
-                                            availableUpdateState.value = null
-                                            updateFeedbackState.value = String.format(
-                                                currentStrings.upToDateFeedbackFormat,
-                                                BuildConfig.VERSION_NAME
-                                            )
-                                        }
-                                        is UpdateCheckResult.Error -> {
-                                            updateFeedbackState.value = res.message
-                                        }
+                                    } finally {
+                                        checkingUpdateState.value = false
                                     }
-                                    checkingUpdateState.value = false
                                 }
                             }
                         },
@@ -378,60 +401,66 @@ class FloatingCalculatorService : Service(),
                             if (!downloadingUpdateState.value && !installingUpdateState.value) {
                                 scope.launch {
                                     val currentStrings = AppLocalization.strings(languageState.value)
-                                    if (!UpdateChecker.canRequestPackageInstalls(service)) {
-                                        UpdateChecker.requestInstallPermission(service)
-                                        updateFeedbackState.value = currentStrings.unknownSourcesPermissionRequired
-                                        return@launch
-                                    }
+                                    try {
+                                        if (!UpdateChecker.canRequestPackageInstalls(service)) {
+                                            UpdateChecker.requestInstallPermission(service)
+                                            updateFeedbackState.value = currentStrings.unknownSourcesPermissionRequired
+                                            return@launch
+                                        }
 
-                                    val cachedApk = UpdateChecker.findCachedValidApk(service, info)
-                                    val apkResult = if (cachedApk != null) {
-                                        Result.success(cachedApk)
-                                    } else {
-                                        downloadingUpdateState.value = true
-                                        downloadProgressState.intValue = 0
-                                        updateFeedbackState.value = String.format(
-                                            currentStrings.downloadingFeedbackFormat,
-                                            info.latestVersion
-                                        )
-                                        val res = UpdateChecker.downloadApk(
-                                            context = service,
-                                            info = info,
-                                            onProgress = { pct -> downloadProgressState.intValue = pct }
-                                        )
-                                        downloadingUpdateState.value = false
-                                        res
-                                    }
-
-                                    apkResult.fold(
-                                        onSuccess = { apkFile ->
-                                            installingUpdateState.value = true
+                                        val cachedApk = UpdateChecker.findCachedValidApk(service, info)
+                                        val apkResult = if (cachedApk != null) {
+                                            Result.success(cachedApk)
+                                        } else {
+                                            downloadingUpdateState.value = true
+                                            downloadProgressState.intValue = 0
                                             updateFeedbackState.value = String.format(
-                                                currentStrings.installingUpdateFormat,
+                                                currentStrings.downloadingFeedbackFormat,
                                                 info.latestVersion
                                             )
-                                            when (val installRes = UpdateChecker.installApk(service, apkFile, languageState.value)) {
-                                                is ApkInstallResult.Started -> {
-                                                    updateFeedbackState.value = String.format(
-                                                        currentStrings.installingUpdateFormat,
-                                                        info.latestVersion
-                                                    )
-                                                }
-                                                is ApkInstallResult.PermissionRequired -> {
-                                                    installingUpdateState.value = false
-                                                    updateFeedbackState.value = currentStrings.unknownSourcesPermissionRequired
-                                                }
-                                                is ApkInstallResult.Error -> {
-                                                    installingUpdateState.value = false
-                                                    updateFeedbackState.value = installRes.message
-                                                }
+                                            try {
+                                                UpdateChecker.downloadApk(
+                                                    context = service,
+                                                    info = info,
+                                                    onProgress = { pct -> downloadProgressState.intValue = pct }
+                                                )
+                                            } finally {
+                                                downloadingUpdateState.value = false
                                             }
-                                        },
-                                        onFailure = { err ->
-                                            installingUpdateState.value = false
-                                            updateFeedbackState.value = err.message ?: currentStrings.downloadFailedError
                                         }
-                                    )
+
+                                        apkResult.fold(
+                                            onSuccess = { apkFile ->
+                                                installingUpdateState.value = true
+                                                updateFeedbackState.value = String.format(
+                                                    currentStrings.installingUpdateFormat,
+                                                    info.latestVersion
+                                                )
+                                                when (val installRes = UpdateChecker.installApk(service, apkFile, languageState.value)) {
+                                                    is ApkInstallResult.Started -> {
+                                                        updateFeedbackState.value = String.format(
+                                                            currentStrings.installingUpdateFormat,
+                                                            info.latestVersion
+                                                        )
+                                                    }
+                                                    is ApkInstallResult.PermissionRequired -> {
+                                                        installingUpdateState.value = false
+                                                        updateFeedbackState.value = currentStrings.unknownSourcesPermissionRequired
+                                                    }
+                                                    is ApkInstallResult.Error -> {
+                                                        installingUpdateState.value = false
+                                                        updateFeedbackState.value = installRes.message
+                                                    }
+                                                }
+                                            },
+                                            onFailure = { err ->
+                                                installingUpdateState.value = false
+                                                updateFeedbackState.value = err.message ?: currentStrings.downloadFailedError
+                                            }
+                                        )
+                                    } finally {
+                                        downloadingUpdateState.value = false
+                                    }
                                 }
                             }
                         },
@@ -528,6 +557,7 @@ class FloatingCalculatorService : Service(),
     }
 
     private fun isBubbleOverDismissZone(): Boolean {
+        if (!::windowParams.isInitialized) return false
         val bubbleCenterX = windowParams.x + windowParams.width / 2f
         val bubbleCenterY = windowParams.y + windowParams.height / 2f
         val targetCenterX = screenWidth() / 2f
@@ -538,6 +568,7 @@ class FloatingCalculatorService : Service(),
 
     private fun moveBy(dx: Float, dy: Float) {
         val view = overlayView ?: return
+        if (!::windowParams.isInitialized) return
         val newX = (windowParams.x + dx.roundToInt())
             .coerceIn(0, max(0, screenWidth() - windowParams.width))
         val newY = (windowParams.y + dy.roundToInt())
@@ -545,7 +576,7 @@ class FloatingCalculatorService : Service(),
         if (newX != windowParams.x || newY != windowParams.y) {
             windowParams.x = newX
             windowParams.y = newY
-            windowManager.updateViewLayout(view, windowParams)
+            safeUpdateViewLayout(view)
         }
         if (minimizedState.value && dismissZoneView != null) {
             isOverDismissZoneState.value = isBubbleOverDismissZone()
@@ -563,6 +594,7 @@ class FloatingCalculatorService : Service(),
         fromTop: Boolean
     ) {
         val view = overlayView ?: return
+        if (!::windowParams.isInitialized) return
         val minWidth = dp(165)
         val minHeight = dp(245)
         val oldWidth = windowParams.width
@@ -596,12 +628,12 @@ class FloatingCalculatorService : Service(),
         }
 
         clampWindow()
-        windowManager.updateViewLayout(view, windowParams)
+        safeUpdateViewLayout(view)
     }
 
     private fun toggleMaximize() {
         val view = overlayView ?: return
-        if (minimizedState.value) return
+        if (!::windowParams.isInitialized || minimizedState.value) return
 
         if (!isMaximizedState.value) {
             preMaximizeX = windowParams.x
@@ -614,7 +646,7 @@ class FloatingCalculatorService : Service(),
             windowParams.y = 0
             windowParams.width = screenWidth()
             windowParams.height = screenHeight()
-            windowManager.updateViewLayout(view, windowParams)
+            safeUpdateViewLayout(view)
         } else {
             isMaximizedState.value = false
             val minWidth = dp(165)
@@ -632,13 +664,14 @@ class FloatingCalculatorService : Service(),
             windowParams.x = preMaximizeX
             windowParams.y = preMaximizeY
             clampWindow()
-            windowManager.updateViewLayout(view, windowParams)
+            safeUpdateViewLayout(view)
         }
     }
 
     private fun minimizeWindow() {
         if (minimizedState.value) return
         val view = overlayView ?: return
+        if (!::windowParams.isInitialized) return
         savedWidth = windowParams.width
         savedHeight = windowParams.height
         minimizedState.value = true
@@ -646,18 +679,19 @@ class FloatingCalculatorService : Service(),
         windowParams.width = size
         windowParams.height = size
         clampWindow()
-        windowManager.updateViewLayout(view, windowParams)
+        safeUpdateViewLayout(view)
     }
 
     private fun restoreWindow() {
         if (!minimizedState.value) return
         hideDismissZone()
         val view = overlayView ?: return
+        if (!::windowParams.isInitialized) return
         minimizedState.value = false
         windowParams.width = max(savedWidth, dp(165))
         windowParams.height = max(savedHeight, dp(245))
         clampWindow()
-        windowManager.updateViewLayout(view, windowParams)
+        safeUpdateViewLayout(view)
     }
 
     private fun updateTransparency(value: Float) {
@@ -665,9 +699,9 @@ class FloatingCalculatorService : Service(),
         if (clamped == transparencyState.floatValue) return
         if (clamped != 0f && clamped != 1f && abs(clamped - transparencyState.floatValue) < 0.005f) return
         transparencyState.floatValue = clamped
-        if (windowParams.alpha != 1f) {
+        if (::windowParams.isInitialized && windowParams.alpha != 1f) {
             windowParams.alpha = 1f
-            overlayView?.let { windowManager.updateViewLayout(it, windowParams) }
+            overlayView?.let { safeUpdateViewLayout(it) }
         }
         CalculatorThemeRepository.saveTransparency(this, clamped)
     }
@@ -742,6 +776,14 @@ class FloatingCalculatorService : Service(),
         }
     }
 
+    private fun safeUpdateViewLayout(view: ComposeView) {
+        if (!::windowParams.isInitialized || !view.isAttachedToWindow) return
+        try {
+            windowManager.updateViewLayout(view, windowParams)
+        } catch (_: Exception) {
+        }
+    }
+
     private fun clampWindow() {
         windowParams.x = windowParams.x
             .coerceIn(0, max(0, screenWidth() - windowParams.width))
@@ -749,9 +791,21 @@ class FloatingCalculatorService : Service(),
             .coerceIn(0, max(0, screenHeight() - windowParams.height))
     }
 
-    private fun screenWidth(): Int = resources.displayMetrics.widthPixels
+    private fun screenWidth(): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && ::windowManager.isInitialized) {
+            windowManager.currentWindowMetrics.bounds.width().coerceAtLeast(1)
+        } else {
+            resources.displayMetrics.widthPixels.coerceAtLeast(1)
+        }
+    }
 
-    private fun screenHeight(): Int = resources.displayMetrics.heightPixels
+    private fun screenHeight(): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && ::windowManager.isInitialized) {
+            windowManager.currentWindowMetrics.bounds.height().coerceAtLeast(1)
+        } else {
+            resources.displayMetrics.heightPixels.coerceAtLeast(1)
+        }
+    }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
@@ -829,14 +883,18 @@ class FloatingCalculatorService : Service(),
         val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
 
         fun start(context: Context) {
-            ContextCompat.startForegroundService(
-                context,
-                Intent(context, FloatingCalculatorService::class.java)
-            )
+            runCatching {
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, FloatingCalculatorService::class.java)
+                )
+            }
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, FloatingCalculatorService::class.java))
+            runCatching {
+                context.stopService(Intent(context, FloatingCalculatorService::class.java))
+            }
         }
 
         fun toggle(context: Context) {

@@ -1,5 +1,11 @@
 # Historial de Versiones
 
+## v1.3
+- Refuerzo de seguridad en el actualizador interno: HTTPS estricto, verificación cerrada de firma del APK, validación segura de redirecciones y nombres de archivo, y límite de tamaño de descarga.
+- Corregida la verificación de actualizaciones sin conexión para informar correctamente los errores de red.
+- Mejoras de estabilidad en la ventana flotante (actualización segura de diseño, métricas de pantalla en Android 11+, temporizadores de copia y corrutinas), en el motor de cálculo con números extremos y en la apertura de permisos.
+- Añadidas reglas explícitas de ProGuard/R8, pruebas unitarias y eliminación de un recurso duplicado.
+
 ## v1.2
 - Añadida la apertura directa de la calculadora flotante al tocar el icono de CalcFloat en la pantalla de aplicaciones (además del mosaico en Ajustes Rápidos).
 - Aplicado el nuevo icono oficial realista de la calculadora con anillos estilo Saturno tanto en la pantalla de aplicaciones como en la pantalla Acerca de.

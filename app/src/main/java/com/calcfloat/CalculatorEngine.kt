@@ -168,15 +168,19 @@ object CalculatorEngine {
         val current = parse(state.display)
         val accumulator = state.accumulator
         val operator = state.pending
-        val result = if (
-            accumulator != null &&
-            operator != null &&
-            (operator == Operator.ADD || operator == Operator.SUBTRACT) &&
-            !state.replaceDisplay
-        ) {
-            accumulator.multiply(current, mathContext).divide(BigDecimal(100), mathContext)
-        } else {
-            current.divide(BigDecimal(100), mathContext)
+        val result = try {
+            if (
+                accumulator != null &&
+                operator != null &&
+                (operator == Operator.ADD || operator == Operator.SUBTRACT) &&
+                !state.replaceDisplay
+            ) {
+                accumulator.multiply(current, mathContext).divide(BigDecimal(100), mathContext)
+            } else {
+                current.divide(BigDecimal(100), mathContext)
+            }
+        } catch (_: ArithmeticException) {
+            return errorState("", "Erro", state.history)
         }
         val formatted = format(result)
         return state.copy(
@@ -289,14 +293,18 @@ object CalculatorEngine {
         left: BigDecimal,
         right: BigDecimal,
         operator: Operator
-    ): BigDecimal? = when (operator) {
-        Operator.ADD -> left.add(right, mathContext)
-        Operator.SUBTRACT -> left.subtract(right, mathContext)
-        Operator.MULTIPLY -> left.multiply(right, mathContext)
-        Operator.DIVIDE -> {
-            if (right.signum() == 0) null
-            else left.divide(right, mathContext)
+    ): BigDecimal? = try {
+        when (operator) {
+            Operator.ADD -> left.add(right, mathContext)
+            Operator.SUBTRACT -> left.subtract(right, mathContext)
+            Operator.MULTIPLY -> left.multiply(right, mathContext)
+            Operator.DIVIDE -> {
+                if (right.signum() == 0) null
+                else left.divide(right, mathContext)
+            }
         }
+    } catch (_: ArithmeticException) {
+        null
     }
 
     private fun parse(display: String): BigDecimal {
@@ -317,6 +325,11 @@ object CalculatorEngine {
         val normalized = value
             .round(MathContext(16, RoundingMode.HALF_UP))
             .stripTrailingZeros()
+        if (normalized.signum() == 0) return "0"
+        val estimatedIntegerDigits = normalized.precision().toLong() - normalized.scale().toLong()
+        if (estimatedIntegerDigits > 18L || normalized.scale() > 18 || normalized.scale() < -18) {
+            return normalized.toString().replace("E", "e")
+        }
         val plain = if (normalized.scale() < 0) {
             normalized.setScale(0).toPlainString()
         } else {
