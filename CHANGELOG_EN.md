@@ -1,5 +1,8 @@
 # Version History
 
+## v1.4
+- Added the "Explore my other apps" section on the About screen with official icons, descriptions, and direct download links.
+
 ## v1.3
 - Hardened in-app updater security: strict HTTPS enforcement, fail-closed APK signature verification, safe redirect and filename validation, and download size limits.
 - Fixed offline update checks so connection errors are accurately reported instead of showing up-to-date.

@@ -1,5 +1,8 @@
 # Historial de Versiones
 
+## v1.4
+- Añadida la sección "Conoce mis otras apps" en la pantalla Acerca de con iconos oficiales, descripciones y enlaces directos de descarga.
+
 ## v1.3
 - Refuerzo de seguridad en el actualizador interno: HTTPS estricto, verificación cerrada de firma del APK, validación segura de redirecciones y nombres de archivo, y límite de tamaño de descarga.
 - Corregida la verificación de actualizaciones sin conexión para informar correctamente los errores de red.

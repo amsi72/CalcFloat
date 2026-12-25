@@ -1,5 +1,7 @@
 package com.calcfloat
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
@@ -2721,6 +2723,116 @@ private fun AboutPanel(
                                 color = secondaryTextColor,
                                 fontSize = 11.sp
                             )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = contentColor.copy(alpha = 0.20f))
+
+            Text(
+                text = strings.otherAppsTitle,
+                color = contentColor,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+            )
+
+            val otherAppsCardBg = if (themeConfig.background.luminance() > 0.5f) {
+                themeConfig.header.copy(alpha = 0.90f)
+            } else {
+                Color(0xFF1A1E24).copy(alpha = 0.92f)
+            }
+            val otherAppsCardBorder = contentColor.copy(alpha = 0.16f)
+            val accentBtnTextColor = contrastContentColor(themeConfig.keyAccent)
+
+            val otherApps = remember(strings) {
+                listOf(
+                    Triple("Corte Rápido", strings.otherAppCorteRapidoDesc, R.drawable.ic_other_app_corterapido) to
+                        "https://github.com/amsi72/CorteRapido/releases/latest",
+                    Triple("ClipFloat", strings.otherAppClipFloatDesc, R.drawable.ic_other_app_clipfloat) to
+                        "https://github.com/amsi72/ClipFloat/releases/latest",
+                    Triple("WiFiDB", strings.otherAppWifiDbDesc, R.drawable.ic_other_app_wifidb) to
+                        "https://github.com/amsi72/WiFiDB/releases/latest",
+                    Triple("NotchKey", strings.otherAppNotchKeyDesc, R.drawable.ic_other_app_notchkey) to
+                        "https://github.com/amsi72/NotchKey/releases/latest",
+                    Triple("TraceX", strings.otherAppTraceXDesc, R.drawable.ic_other_app_tracex) to
+                        "https://github.com/amsi72/TraceX/releases/latest"
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                otherApps.forEach { (meta, url) ->
+                    val (appName, appDesc, iconRes) = meta
+                    val openUrl: () -> Unit = {
+                        runCatching {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(intent)
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = openUrl),
+                        shape = RoundedCornerShape(12.dp),
+                        color = otherAppsCardBg,
+                        border = BorderStroke(1.dp, otherAppsCardBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = iconRes),
+                                contentDescription = appName,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                            ) {
+                                Text(
+                                    text = appName,
+                                    color = contentColor,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = appDesc,
+                                    color = secondaryTextColor,
+                                    fontSize = 10.5.sp,
+                                    lineHeight = 13.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable(onClick = openUrl),
+                                shape = RoundedCornerShape(999.dp),
+                                color = themeConfig.keyAccent
+                            ) {
+                                Text(
+                                    text = strings.otherAppsDownload,
+                                    color = accentBtnTextColor,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                )
+                            }
                         }
                     }
                 }

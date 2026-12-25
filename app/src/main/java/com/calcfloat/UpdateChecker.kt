@@ -398,6 +398,12 @@ object UpdateChecker {
     fun defaultVersionHistory(language: AppLanguage): List<VersionHistoryEntry> = when (language) {
         AppLanguage.PT -> listOf(
             VersionHistoryEntry(
+                "v1.4",
+                listOf(
+                    "Adicionada a seção \"Conheça meus outros apps\" na tela Sobre com ícones oficiais, descrições e links diretos para download."
+                )
+            ),
+            VersionHistoryEntry(
                 "v1.3",
                 listOf(
                     "Reforço de segurança no atualizador interno: exigência estrita de HTTPS, validação fechada de assinatura do APK, proteção contra redirecionamento inseguro e limite de tamanho no download.",
@@ -433,6 +439,12 @@ object UpdateChecker {
 
         AppLanguage.EN -> listOf(
             VersionHistoryEntry(
+                "v1.4",
+                listOf(
+                    "Added the \"Explore my other apps\" section on the About screen with official icons, descriptions, and direct download links."
+                )
+            ),
+            VersionHistoryEntry(
                 "v1.3",
                 listOf(
                     "Hardened in-app updater security: strict HTTPS enforcement, fail-closed APK signature verification, safe redirect/filename validation, and download size limits.",
@@ -467,6 +479,12 @@ object UpdateChecker {
         )
 
         AppLanguage.ES -> listOf(
+            VersionHistoryEntry(
+                "v1.4",
+                listOf(
+                    "Añadida la sección \"Conoce mis otras apps\" en la pantalla Acerca de con iconos oficiales, descripciones y enlaces directos de descarga."
+                )
+            ),
             VersionHistoryEntry(
                 "v1.3",
                 listOf(
